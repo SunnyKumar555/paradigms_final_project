@@ -3,6 +3,12 @@ Terminal command to pull data from main branch:\
 git restore --source main -- data/
 `
 
+Terminal command to pull the SQL database:\
+`
+git restore --source codex_draft  -- waypoint.sqlite
+`
+
+
 **Make sure to set the repo as the working directory for the app to run.**
 
 ## Current Implementations
