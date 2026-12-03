@@ -36,24 +36,24 @@ DATA_FILE <- "synthetic_hospitals.csv"
 MEASURES <- read.csv(
   text = "
 condition|measure_id|type|higher_is_better
-Heart attack|MORT_30_AMI|mortality|TRUE
-Heart attack|READM_30_AMI|readmission|TRUE
-Heart attack|EDAC_30_AMI|readmission|TRUE
-Heart failure|MORT_30_HF|mortality|TRUE
-Heart failure|READM_30_HF|readmission|TRUE
-Heart failure|EDAC_30_HF|readmission|TRUE
-Pneumonia|MORT_30_PN|mortality|TRUE
-Pneumonia|READM_30_PN|readmission|TRUE
-COPD|MORT_30_COPD|mortality|TRUE
-COPD|READM_30_COPD|readmission|TRUE
-Heart bypass surgery (CABG)|MORT_30_CABG|mortality|TRUE
-Hip or knee replacement|COMP_HIP_KNEE|complication|TRUE
-Hip or knee replacement|PSI_12|complication|TRUE
-Cancer (outpatient chemotherapy)|OP_35_ADM|readmission|TRUE
-General hospital stay|Hybrid_HWM|mortality|TRUE
-General hospital stay|Hybrid_HWR|readmission|TRUE
-General hospital stay|PSI_03|complication|TRUE
-General hospital stay|PSI_12|complication|TRUE
+Heart attack|MORT_30_AMI|mortality|FALSE
+Heart attack|READM_30_AMI|readmission|FALSE
+Heart attack|EDAC_30_AMI|readmission|FALSE
+Heart failure|MORT_30_HF|mortality|FALSE
+Heart failure|READM_30_HF|readmission|FALSE
+Heart failure|EDAC_30_HF|readmission|FALSE
+Pneumonia|MORT_30_PN|mortality|FALSE
+Pneumonia|READM_30_PN|readmission|FALSE
+COPD|MORT_30_COPD|mortality|FALSE
+COPD|READM_30_COPD|readmission|FALSE
+Heart bypass surgery (CABG)|MORT_30_CABG|mortality|FALSE
+Hip or knee replacement|COMP_HIP_KNEE|complication|FALSE
+Hip or knee replacement|PSI_12|complication|FALSE
+Cancer (outpatient chemotherapy)|OP_35_ADM|readmission|FALSE
+General hospital stay|Hybrid_HWM|mortality|FALSE
+General hospital stay|Hybrid_HWR|readmission|FALSE
+General hospital stay|PSI_03|complication|FALSE
+General hospital stay|PSI_12|complication|FALSE
 ",
   sep = "|",
   strip.white = TRUE,
