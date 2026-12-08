@@ -20,8 +20,14 @@
 
 library(shiny)
 library(leaflet)
+library(DBI)
+library(RSQLite)
 
-DATA_FILE <- "synthetic_hospitals.csv"
+# Read in synthetic csv data
+# DATA_FILE <- "synthetic_hospitals.csv"
+
+# Read in maryland SQL data
+DB_FILE <- "waypoint.sqlite"
 
 # -----------------------------------------------------------------------------
 # Which measures belong to which condition
@@ -69,10 +75,18 @@ MORTALITY_SHARE <- 0.6
 # -----------------------------------------------------------------------------
 # Load hospital data
 # -----------------------------------------------------------------------------
-raw <- read.csv(
-  "data/synthetic_hospitals.csv",
-  colClasses = c(facility_id = "character"),
-  stringsAsFactors = FALSE
+db <- dbConnect(SQLite(), DB_FILE, flags = SQLITE_RO)
+
+raw <- tryCatch(
+  DBI::dbGetQuery(
+    db,
+    "
+    SELECT facility_id, facility_name, citytown, state, lat, lng, 
+    measure_id, measure_name, score
+    FROM waypoint_md
+                                "
+  ),
+  finally = dbDisconnect(db)
 )
 
 # Missing scores stay missing (NA), never zero. Text like "Not Available"
@@ -379,7 +393,7 @@ ui <- fillPage(
     tableOutput("results_table"),
     tags$div(
       class = "demo-note",
-      "Prototype using SYNTHETIC data: hospitals and scores are not real."
+      "Results cover Maryland hospitals in this dataset."
     )
   )
 )
@@ -590,7 +604,7 @@ server <- function(input, output, session) {
          <span style='color:#666'>%s, %s</span>
          <hr style='margin:6px 0'>
          <b>%s</b> overall score:<br>%s
-         <table><tr><th>Measure</th><th class='num'>This hospital</th><th class='num'>US avg</th></tr>%s</table>
+         <table><tr><th>Measure</th><th class='num'>This hospital</th><th class='num'>Maryland avg</th></tr>%s</table>
          <hr style='margin:6px 0'>
          Distance: %.1f miles (straight line)<br>
          Driving time: about %s <small>(estimate)</small><br>
