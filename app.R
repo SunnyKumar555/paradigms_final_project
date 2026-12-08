@@ -78,7 +78,7 @@ MORTALITY_SHARE <- 0.6
 db <- dbConnect(SQLite(), DB_FILE, flags = SQLITE_RO)
 
 raw <- tryCatch(
-  DBI::dbGetQuery(
+  dbGetQuery(
     db,
     "
     SELECT facility_id, facility_name, citytown, state, lat, lng, 
