@@ -72,6 +72,19 @@ General hospital stay|PSI_12|complication|FALSE
 # report make up the whole score.
 MORTALITY_SHARE <- 0.6
 
+# Weights for the measures one hospital reports (is_mort: TRUE/FALSE for each
+# reported measure). Used both to compute the overall score and to show the
+# actual weights in each hospital's popup, so the two always agree.
+measure_weights <- function(is_mort) {
+  n_mort <- sum(is_mort)
+  n_other <- sum(!is_mort)
+  if (n_mort > 0 && n_other > 0) {
+    ifelse(is_mort, MORTALITY_SHARE / n_mort, (1 - MORTALITY_SHARE) / n_other)
+  } else {
+    rep(1 / length(is_mort), length(is_mort))
+  }
+}
+
 # -----------------------------------------------------------------------------
 # Load hospital data
 # -----------------------------------------------------------------------------
@@ -154,22 +167,13 @@ compute_condition_scores <- function(cond) {
   d$is_mort <- info$type == "mortality"
 
   per_hosp <- lapply(split(d, d$facility_id), function(h) {
-    n_mort <- sum(h$is_mort)
-    n_other <- sum(!h$is_mort)
-    w <- if (n_mort > 0 && n_other > 0) {
-      ifelse(
-        h$is_mort,
-        MORTALITY_SHARE / n_mort,
-        (1 - MORTALITY_SHARE) / n_other
-      )
-    } else {
-      rep(1 / nrow(h), nrow(h))
-    }
+    w <- measure_weights(h$is_mort)
     data.frame(
       facility_id = h$facility_id[1],
       combined = sum(w * h$z),
       n_reported = nrow(h),
-      has_mortality = n_mort > 0
+      has_mortality = any(h$is_mort),
+      complete = nrow(h) == nrow(m) # reports every measure for the condition
     )
   })
   out <- do.call(rbind, per_hosp)
@@ -328,6 +332,9 @@ ui <- fillPage(
       .hosp-popup td { padding: 3px 4px 3px 0; border-top: 1px solid #eee; vertical-align: top; }
       .hosp-popup .num { text-align: right; white-space: nowrap; padding-left: 10px; }
       .hosp-popup .tag { font-size: 10px; color: #777; }
+      .missing-note { background: #fff8e1; border-left: 3px solid #f9a825;
+                      padding: 5px 8px; margin: 6px 0; font-size: 12px; }
+      .table-note { color: #666; font-size: 11px; }
       .overall-badge { display: inline-block; color: white; font-weight: bold;
                        border-radius: 4px; padding: 1px 7px; }
     "
@@ -353,13 +360,7 @@ ui <- fillPage(
 
     h5("2. Condition"),
     selectInput("condition", NULL, choices = conditions, width = "100%"),
-    tags$small(
-      style = "color:#666",
-      sprintf(
-        "Overall score (0-100, higher = better) combines the measures below, with mortality counting for %d%%.",
-        round(100 * MORTALITY_SHARE)
-      )
-    ),
+    uiOutput("weight_text"),
     uiOutput("condition_measures"),
 
     h5("3. Which hospitals to show"),
@@ -391,6 +392,7 @@ ui <- fillPage(
     h5("Results"),
     uiOutput("status"),
     tableOutput("results_table"),
+    uiOutput("table_note"),
     tags$div(
       class = "demo-note",
       "Results cover Maryland hospitals in this dataset."
@@ -510,6 +512,33 @@ server <- function(input, output, session) {
     tags$p(tags$strong(loc$label))
   })
 
+  # How the overall score is weighted for the chosen condition
+  output$weight_text <- renderUI({
+    m <- MEASURES[MEASURES$condition == input$condition, ]
+    has_mort <- any(m$type == "mortality")
+    has_other <- any(m$type != "mortality")
+    txt <- if (nrow(m) == 1) {
+      "Overall score (0-100, higher = better) is based on the measure below."
+    } else if (has_mort && has_other) {
+      sprintf(
+        paste(
+          "Overall score (0-100, higher = better) combines the measures below.",
+          "When a hospital reports all of them, mortality counts for %d%%.",
+          "If a hospital is missing a measure, the ones it reports are",
+          "re-weighted. Click its pin to see the actual weights."
+        ),
+        round(100 * MORTALITY_SHARE)
+      )
+    } else {
+      paste(
+        "Overall score (0-100, higher = better) averages the measures below,",
+        "weighted equally. If a hospital is missing a measure, the score uses",
+        "only the ones it reports. Click its pin for details."
+      )
+    }
+    tags$small(style = "color:#666", txt)
+  })
+
   output$condition_measures <- renderUI({
     m <- MEASURES[MEASURES$condition == input$condition, ]
     tags$ul(
@@ -541,6 +570,7 @@ server <- function(input, output, session) {
     i <- match(d$facility_id, cs$facility_id)
     d$overall <- cs$overall[i]
     d$n_reported <- ifelse(is.na(i), 0, cs$n_reported[i])
+    d$complete <- ifelse(is.na(i), FALSE, cs$complete[i])
     d
   })
 
@@ -563,28 +593,74 @@ server <- function(input, output, session) {
   # ---- Popup: overall score plus each measure separately --------------------
   make_popup <- function(h, loc, cond, n_ranked) {
     m <- MEASURES[MEASURES$condition == cond, ]
+
+    # This hospital's score on each measure (NA = not reported)
+    scores <- vapply(
+      m$measure_id,
+      function(id) {
+        s <- raw$score[raw$facility_id == h$facility_id & raw$measure_id == id]
+        if (length(s) == 0) NA_real_ else s[1]
+      },
+      numeric(1)
+    )
+    reported <- !is.na(scores)
+    is_mort <- m$type == "mortality"
+
+    # The weight each measure actually had in THIS hospital's overall score
+    w <- rep(NA_real_, nrow(m))
+    if (any(reported)) {
+      w[reported] <- measure_weights(is_mort[reported])
+    }
+
     rows <- vapply(
       seq_len(nrow(m)),
       function(i) {
-        s <- raw$score[
-          raw$facility_id == h$facility_id & raw$measure_id == m$measure_id[i]
-        ]
-        s <- if (length(s) == 0 || is.na(s[1])) {
-          "Not reported"
-        } else {
-          format(s[1], nsmall = 1)
-        }
         avg <- measure_stats$us_avg[measure_stats$measure_id == m$measure_id[i]]
         sprintf(
-          "<tr><td>%s <span class='tag'>(%s)</span></td><td class='num'><b>%s</b></td><td class='num'>%.1f</td></tr>",
+          "<tr><td>%s <span class='tag'>(%s)</span></td><td class='num'><b>%s</b></td><td class='num'>%.1f</td><td class='num'>%s</td></tr>",
           htmltools::htmlEscape(m$measure_name[i]),
           m$type[i],
-          s,
-          avg
+          if (reported[i]) format(scores[i], nsmall = 1) else "Not reported",
+          avg,
+          if (reported[i]) sprintf("%d%%", round(100 * w[i])) else "-"
         )
       },
       character(1)
     )
+
+    # Warn when the score is based on only some of the measures
+    missing_note <- ""
+    if (any(reported) && !all(reported)) {
+      mort_w <- sum(w[reported & is_mort])
+      weight_txt <- if (any(is_mort) && any(!is_mort)) {
+        if (mort_w == 0) {
+          sprintf(
+            "It reports no mortality measure, so mortality is not part of its score (normally it counts for %d%%).",
+            round(100 * MORTALITY_SHARE)
+          )
+        } else if (abs(mort_w - MORTALITY_SHARE) < 1e-9) {
+          sprintf(
+            "Mortality still counts for %d%%; the rest is split among the other measures it reports.",
+            round(100 * MORTALITY_SHARE)
+          )
+        } else {
+          sprintf(
+            "Mortality counts for %d%% of its score instead of the usual %d%%.",
+            round(100 * mort_w),
+            round(100 * MORTALITY_SHARE)
+          )
+        }
+      } else {
+        ""
+      }
+      missing_note <- sprintf(
+        "<div class='missing-note'>&#9888; <b>Incomplete data.</b> This hospital does not report %d of the %d measures for this condition (%s). Its overall score is based only on the measures it reports. %s</div>",
+        sum(!reported),
+        nrow(m),
+        paste(htmltools::htmlEscape(m$measure_name[!reported]), collapse = "; "),
+        weight_txt
+      )
+    }
 
     overall_html <- if (is.na(h$overall)) {
       "<span class='overall-badge' style='background:#9e9e9e'>No score</span> (no measures reported)"
@@ -604,7 +680,8 @@ server <- function(input, output, session) {
          <span style='color:#666'>%s, %s</span>
          <hr style='margin:6px 0'>
          <b>%s</b> overall score:<br>%s
-         <table><tr><th>Measure</th><th class='num'>This hospital</th><th class='num'>Maryland avg</th></tr>%s</table>
+         %s
+         <table><tr><th>Measure</th><th class='num'>This hospital</th><th class='num'>Maryland avg</th><th class='num'>Weight</th></tr>%s</table>
          <hr style='margin:6px 0'>
          Distance: %.1f miles (straight line)<br>
          Driving time: about %s <small>(estimate)</small><br>
@@ -615,6 +692,7 @@ server <- function(input, output, session) {
       h$state,
       htmltools::htmlEscape(cond),
       overall_html,
+      missing_note,
       paste(rows, collapse = ""),
       h$miles,
       format_minutes(h$drive_min),
@@ -711,7 +789,12 @@ server <- function(input, output, session) {
             ifelse(
               is.na(p$overall),
               " (no score)",
-              paste0(" - ", p$overall, "/100")
+              paste0(
+                " - ",
+                p$overall,
+                "/100",
+                ifelse(p$complete, "", " (incomplete data)")
+              )
             )
           ),
           popup = p$popup,
@@ -763,7 +846,11 @@ server <- function(input, output, session) {
       data.frame(
         Rank = ifelse(is.na(d$rank), "-", d$rank),
         Hospital = d$facility_name,
-        Overall = ifelse(is.na(d$overall), "N/A", paste0(d$overall, "/100")),
+        Overall = ifelse(
+          is.na(d$overall),
+          "N/A",
+          paste0(d$overall, "/100", ifelse(d$complete, "", "*"))
+        ),
         Miles = round(d$miles, 1),
         Drive = format_minutes(d$drive_min),
         check.names = FALSE
@@ -774,6 +861,18 @@ server <- function(input, output, session) {
     align = "clllr",
     digits = 1
   )
+
+  output$table_note <- renderUI({
+    req(user_location())
+    d <- results()
+    req(nrow(d) > 0)
+    if (any(!d$complete & !is.na(d$overall))) {
+      div(
+        class = "table-note",
+        "* Missing one or more measures, so the score uses only the measures reported. Click the pin for details."
+      )
+    }
+  })
 }
 
 shinyApp(ui, server)
