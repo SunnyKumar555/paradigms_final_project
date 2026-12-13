@@ -1,3 +1,5 @@
+To run the app as an outside user, go to this link: https://01a26ddc-f976-dffd-8502-697bffe14bcf.share.connect.posit.cloud
+
 Terminal command to pull data from main branch:\
 `
 git restore --source main -- data/
