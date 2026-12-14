@@ -407,6 +407,15 @@ server <- function(input, output, session) {
   # The user's chosen location: list(lat, lng, label, zoom). NULL until picked.
   user_location <- reactiveVal(NULL)
 
+  # Goes up by 1 every time the user picks a location. reactiveVal() only
+  # reacts when its value changes, so picking the same place again (e.g.
+  # Maryland after "Show all of US") wouldn't re-zoom without this counter.
+  location_picks <- reactiveVal(0)
+  set_location <- function(loc) {
+    user_location(loc)
+    location_picks(location_picks() + 1)
+  }
+
   # ---- Starting map --------------------------------------------------------
   output$map <- renderLeaflet({
     leaflet(options = leafletOptions(minZoom = 3)) |>
@@ -469,12 +478,12 @@ server <- function(input, output, session) {
   observeEvent(input$go_state, {
     req(input$state_pick)
     s <- states[states$abb == input$state_pick, ]
-    user_location(list(lat = s$lat, lng = s$lng, label = s$name, zoom = s$zoom))
+    set_location(list(lat = s$lat, lng = s$lng, label = s$name, zoom = s$zoom))
     removeModal()
   })
 
   observeEvent(input$geo, {
-    user_location(list(
+    set_location(list(
       lat = input$geo$lat,
       lng = input$geo$lng,
       label = "Your current location",
@@ -496,7 +505,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$map_click, {
     click <- input$map_click
-    user_location(list(
+    set_location(list(
       lat = click$lat,
       lng = click$lng,
       label = sprintf("Map point (%.3f, %.3f)", click$lat, click$lng),
@@ -709,7 +718,7 @@ server <- function(input, output, session) {
   # ---- Map: your location and hospital pins --------------------------------
 
   # When the location changes: move the marker and zoom to fit the results
-  observeEvent(user_location(), {
+  observeEvent(location_picks(), ignoreInit = TRUE, {
     loc <- user_location()
     proxy <- leafletProxy("map") |>
       clearGroup("user_location") |>
