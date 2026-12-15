@@ -14,6 +14,36 @@ limitations affect their interpretation?
 
 We obtained publicly available hospital performance Fata from Centers for Medicare & Medicaid Services (CMS), using three datasets including hospital general information, complications and death, and unplanned hospital visits. Data were collected through the CMS Open API with the R package httr2. We implemented reusable R functions to retrieve all the records of Maryland hospitals, select relevant clinical measures and perform data-cleaning and conduct sanity checks. Initially, we identified 56 Maryland hospitals. Eight psychiatric hospitals were excluded from the both clinical datasets because they had no records for the selected mortality and readmission clinical measures. We retained 48 hospitals and 17 selected measures including nine mortality and complication measures and eight unplanned hospital visit measures. The clinical datasets were merged based on the facility identifiers and we used tidygeocoder package to add coordinate for the Shiny dashboard. For missing clinical scores, we converted the field from “Not Available” to NA without imputing values. Among the 816 hospital-measure records, 199 of them had unavailable scores. We decided to preserve the records and include the hospitals because missing clinical outcomes do not necessarily indicate poor hospital performance. The resulting dataset contains 816 records across 48 Maryland hospitals and was prepared for integration into the SQL database and Shiny application.
 
+We organized the data into a relational SQLite database with three tables: hospitals, storing hospital characteristics and coordinates; measures, storing clinical measure definitions; and hospital_results, storing scores, reporting periods, and supporting information. Facility and measure identifiers link the tables, while primary and foreign keys prevent duplicate records and maintain valid relationships.
+```{mermaid}
+%%| fig-cap: "One-to-many relationships in the SQLite database."
+erDiagram
+    hospitals ||--o{ hospital_results : "facility_id"
+    measures ||--o{ hospital_results : "measure_id"
+
+    hospitals {
+        TEXT facility_id PK
+        TEXT facility_name
+        REAL lat
+        REAL lng
+    }
+
+    measures {
+        TEXT measure_id PK
+        TEXT measure_name
+        TEXT measure_direction
+    }
+
+    hospital_results {
+        TEXT facility_id PK,FK
+        TEXT measure_id PK,FK
+        TEXT start_date, end_date PK
+        REAL score
+    }
+```
+
+We also developed a command-line R script to refresh the database manually. It retrieves all API pages, applies the selected filters, and reports added, removed, or changed records. A check-only option previews changes without modifying the database. Before applying updates, the script creates a backup and uses a transaction to prevent incomplete changes. 
+
 Methods and integration: Which programming paradigms did you use, why were they appropriate,
 and how did the components work together?
 
