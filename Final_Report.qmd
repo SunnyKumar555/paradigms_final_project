@@ -48,7 +48,7 @@ We also developed a command-line R script to refresh the database manually. It r
 Methods and integration: Which programming paradigms did you use, why were they appropriate,
 and how did the components work together?
 
-We used functional programming and a command line scripts. Functional programming makes the workflow consistent across datasets and reduces repeated code. This helps with quality control and debugging. Command-line programming achieves that goal for the SQL database.
+We used functional programming and a command line scripts. Functional programming makes the workflow consistent across datasets and reduces repeated code. This helps with quality control and debugging. Command-line programming achieves that goal in the context of refreshing the SQL database.
 
 Product and results: What does the product do? What are the main findings or capabilities?
 Include the deployed product link and clear figures or examples.
@@ -61,6 +61,9 @@ learning component, explain how you evaluated performance.
 Challenges and limitations: What technical challenges arose, how did you address them, and
 what remains incomplete or uncertain?
 
+One basic limitation is that our dashboard currently only covers Maryland, although it should be fairly straightforward to expand to other states. In addition, the dashboard ​does not estimate an individual’s disease risk. ​It does not account for specialist availability, insurance networks, or payment details. ​
 
 Contributions and lessons learned: What did each team member contribute, and what would
 you change or extend with more time?
+
+Regarding data collection, we should have examined the scoring methods more carefully, as there are many ways to measure hospital quality. Regarding the shiny app, we should have explicitly handled missing values. This is a crucial part of any real-world data science project. 
