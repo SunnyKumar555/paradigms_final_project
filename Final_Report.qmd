@@ -8,6 +8,7 @@ format: pdf
 Question and context: What question did you investigate? What were your original goals, and
 what did you accomplish? How does your project relate to previous work?
 
+Our guiding question is "How can patients and caregivers compare hospitals for a selected condition using publicly available measures of mortality, readmissions, cost and overall quality?" Our goals were to bridge the gap between available information and usable information, in order to support informed comparisons​ and allow patients to exercise their rights to choose health care services. Regarding previous work, Medicare Care Compare already provides a public interface for comparing healthcare providers, including hospitals. The CMS Provider Data Catalog supplies the underlying public datasets that can support reproducible analyses and alternative interfaces. Zocdoc offers another approach to helping patients find care. Its Baltimore provider listings bring together location, accepted insurance, patient reviews, and appointment availability, allowing users to search for providers and book appointments. Our project builds on these resources rather than introduce a new source of hospital quality measurement. Our contribution is a focused, condition-first comparison workflow for a small set of outcomes​​. We accomplished this, although there are a few limitations and challenges (discussed later). 
 
 Data: Where did the data come from? How did you collect, organize, and prepare them? What
 limitations affect their interpretation?
@@ -47,6 +48,7 @@ We also developed a command-line R script to refresh the database manually. It r
 Methods and integration: Which programming paradigms did you use, why were they appropriate,
 and how did the components work together?
 
+We used functional programming and a command line scripts. Functional programming makes the workflow consistent across datasets and reduces repeated code. This helps with quality control and debugging. Command-line programming achieves that goal for the SQL database.
 
 Product and results: What does the product do? What are the main findings or capabilities?
 Include the deployed product link and clear figures or examples.
