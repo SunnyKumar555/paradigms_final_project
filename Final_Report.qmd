@@ -18,6 +18,7 @@ We obtained publicly available hospital performance Fata from Centers for Medica
 We organized the data into a relational SQLite database with three tables: hospitals, storing hospital characteristics and coordinates; measures, storing clinical measure definitions; and hospital_results, storing scores, reporting periods, and supporting information. Facility and measure identifiers link the tables, while primary and foreign keys prevent duplicate records and maintain valid relationships.
 ```{mermaid}
 %%| fig-cap: "One-to-many relationships in the SQLite database."
+%%| fig-width: 5
 erDiagram
     hospitals ||--o{ hospital_results : "facility_id"
     measures ||--o{ hospital_results : "measure_id"
@@ -38,7 +39,8 @@ erDiagram
     hospital_results {
         TEXT facility_id PK,FK
         TEXT measure_id PK,FK
-        TEXT start_date, end_date PK
+        TEXT start_date PK
+        TEXT end_date PK
         REAL score
     }
 ```
@@ -50,20 +52,69 @@ and how did the components work together?
 
 We used functional programming and a command line scripts. Functional programming makes the workflow consistent across datasets and reduces repeated code. This helps with quality control and debugging. Command-line programming achieves that goal in the context of refreshing the SQL database.
 
+The Shiny app uses reactive programming. A regular R script runs once from top to bottom, but Shiny only reruns the parts that depend on an input the user changed. The inputs are the location, condition, distance, number of hospitals, and sort order. The hospitals in range, their ranks, the map pins, and the results table all depend on these inputs, so they update whenever one of them changes.
+
+The app also uses functional programming like the data pipeline. The scoring is split into small functions. One computes distance, one estimates driving time, one draws the map pins, and `measure_weights()` decides how much each measure counts. `compute_condition_scores()` is applied to every condition with `lapply()`. The pop-ups use the same `measure_weights()` function as the scoring, so the weights shown to the user always match the weights used to calculate the score.
+
+The SQLite database connects the pieces. The API functions and command line script fill the `hospitals`, `measures`, and `hospital_results` tables, and the `waypoint_md` view joins them into one row per hospital per measure. When the app starts, it opens the database as read-only, queries the view with `DBI` and `RSQLite`, and calculates every hospital's score for every condition once. Everything after that uses these results, so the app doesn't recalculate anything and never changes the data.
+
 Product and results: What does the product do? What are the main findings or capabilities?
 Include the deployed product link and clear figures or examples.
 
 
+The product is a Shiny dashboard deployed on Posit Connect Cloud at <https://01a26ddc-f976-dffd-8502-697bffe14bcf.share.connect.posit.cloud>. It helps a patient or caregiver find the hospitals with the best record for their condition within a distance they are willing to travel.
+
+When the app opens, a pop-up asks for a condition and a location. The location can be a state, the browser's current location, or a point clicked on the map. The side panel has a maximum distance (5 to 300 miles), the number of hospitals to show (1 to 25), and whether to pick hospitals by best overall score or by distance. The hospitals show up as numbered pins colored from red (worse) to green (better), and the top ranked hospital gets a larger pin with a black outline. Clicking a pin opens a pop-up with the hospital's overall score and rank, each measure next to the Maryland average, the weight of each measure, the distance, an estimated driving time, and a Google Maps directions link. The side panel also has a table with the rank, overall score, distance, and driving time of each hospital.
+
+![The dashboard after choosing heart attack in Maryland, showing 12 hospitals within 50 miles. MedStar Harbor Hospital's pop-up is open and shows the incomplete data warning.](figures/app_screenshot.png){#fig-app width=85% fig-pos="H"}
+
+@fig-app shows the app after choosing heart attack in Maryland.
+
+The user picks a condition instead of an individual measure. @tbl-measures shows which measures make up each condition.
+
+| Condition | Mortality measure | Other measures |
+|---|---|---|
+| Heart attack | MORT_30_AMI | READM_30_AMI, EDAC_30_AMI |
+| Heart failure | MORT_30_HF | READM_30_HF, EDAC_30_HF |
+| Pneumonia | MORT_30_PN | READM_30_PN |
+| COPD | MORT_30_COPD | READM_30_COPD |
+| Heart bypass surgery (CABG) | MORT_30_CABG | none |
+| Hip or knee replacement | none | COMP_HIP_KNEE, PSI_12 |
+| Cancer (outpatient chemotherapy) | none | OP_35_ADM |
+| General hospital stay | Hybrid_HWM | Hybrid_HWR, PSI_03, PSI_12 |
+
+: Measures used for each condition. {#tbl-measures}
+
+The measures are on different scales. Most are percentages of patients, but the return days measures (EDAC) are days per 100 discharges. To compare them, each measure is converted to the number of standard deviations a hospital is from the Maryland average. The sign is flipped so that positive always means better, since lower raw values are better for all 17 measures. Mortality makes up 60% of the combined score and the other measures split the remaining 40%. The combined score is then turned into a percentile from 0 to 100 among the Maryland hospitals with a score for that condition, where 100 is the best.
+
+Missing scores are never treated as zero. A hospital is scored on the measures it reports, and the weights are recalculated using only those measures. For example, if a hospital only reports mortality and readmission for heart attack, they count for 60% and 40%. When a measure is missing, the pop-up shows an "Incomplete data" warning that lists the missing measures and how the weights changed, and the results table puts an asterisk next to the score. Hospitals that don't report any of the condition's measures show up as grey pins with no score and are ranked last. This happens a lot. For heart attack, 37 of the 48 hospitals have a score, and 11 of those 37 are missing at least one measure.
+
+As an example, choosing heart attack and Maryland with the default 50 miles shows 41 hospitals, and 31 of them have a heart attack score. (Choosing a state centers the search on the middle of the state, which for Maryland is near Baltimore.) The top three are University of Maryland Capital Region Medical Center (99/100, 28 miles), Saint Agnes Hospital (96/100, 1.4 miles), and MedStar Harbor Hospital (93/100, 2.4 miles). MedStar Harbor's pop-up shows a heart attack death rate of 10.3% compared to the Maryland average of 11.8%, and a readmission rate of 14.0% compared to 14.4%. It doesn't report hospital return days, so the pop-up shows the incomplete data warning and a 60% mortality, 40% readmission split. The best hospital is 28 miles away, but two hospitals that score almost as well are less than 3 miles away. Switching to "Closest" shows the nearest hospitals instead.
+
 Verification: How did you check that the code and product work as intended? For a machine
 learning component, explain how you evaluated performance.
 
+
+We built and tested the app on synthetic data before the real data were ready. The synthetic data had the same column names and CMS measure IDs as the real data, so switching to the database only changed how the app reads the data. The scoring code stayed the same.
+
+All 17 measures count bad outcomes (deaths, readmissions, return days, and complications), so lower is better. This is stored in the `measure_direction` column of the database. After setting the app to treat lower as better, we checked that hospitals with below average death rates rank above hospitals with above average death rates. The scores and the pop-up weights both come from `measure_weights()`, so what the user sees matches the calculation. We also checked that the app's counts match the data cleaning, with 816 hospital-measure records for 48 hospitals and 199 missing scores.
+
+To test the interface, we ran the app with a script that controls a headless browser (Playwright with Chromium). The script picked a location, counted the pins, opened pop-ups and read them, changed the condition and filters, and checked for browser errors. We used it to check that clicking a pin doesn't also count as a click on the map, which would move the user's location. It also caught a zoom bug. Choosing the same state twice (Maryland, then "Show all of US", then Maryland again) didn't zoom back in at first. After the fix, the map went back to the same zoom level both times.
 
 Challenges and limitations: What technical challenges arose, how did you address them, and
 what remains incomplete or uncertain?
 
 One basic limitation is that our dashboard currently only covers Maryland, although it should be fairly straightforward to expand to other states. In addition, the dashboard ​does not estimate an individual’s disease risk. ​It does not account for specialist availability, insurance networks, or payment details. ​
 
+The real data weren't ready when we started the app, so we wrote a script to make synthetic hospitals and scores in the same format. The first map background we used now needs an API key, so we switched to OpenStreetMap. The measures were on different scales, so they had to be put on a common scale before being weighted. Missing measures meant a hospital's weights could be different from the 60/40 split, so the app recalculates the weights for each hospital and tells the user. We also ran into a Shiny bug. The location is stored in a `reactiveVal()`, which only reacts when its value changes, so choosing the same place twice didn't trigger the zoom. We fixed this by adding a counter that goes up every time a location is picked.
+
+The app also has some limitations. Driving times are only estimates (straight-line distance plus 30%, at 40 mph), but the Google Maps link gives the real route. Choosing a state places the user at the center of the state, and there isn't a way to enter an address or ZIP code yet. The overall score is only relative to Maryland hospitals, and the 60% mortality weight is our choice, not a validated standard. Since the score is a percentile, small differences in the rates can look like big differences in rank. The CMS data also have confidence intervals and a comparison to the national rate, which the app doesn't show, so users can't tell when two hospitals aren't meaningfully different.
+
 Contributions and lessons learned: What did each team member contribute, and what would
 you change or extend with more time?
 
 Regarding data collection, we should have examined the scoring methods more carefully, as there are many ways to measure hospital quality. Regarding the shiny app, we should have explicitly handled missing values. This is a crucial part of any real-world data science project. 
+
+**Mason Cleveland** worked on the Shiny dashboard (`app.R` on the `shiny-app` branch) with Benny Li. My parts were the map and location picker, the condition and filter options, the scoring and ranking, the pop-ups and missing data warnings, and the synthetic data used before the real data were ready. With more time, I would let users enter an address or ZIP code, add an option for users to choose how much mortality counts, use real driving times from a routing service like OSRM, show the CMS confidence intervals, and expand the app past Maryland.
+
+AI use acknowledgment: Generative AI tools (Claude, Codex and ChatGPT) were used throughout the project.
