@@ -119,4 +119,6 @@ Regarding data collection, we should have examined the scoring methods more care
 
 **Mason Cleveland** worked on the Shiny dashboard (`app.R` on the `shiny-app` branch) with Benny Li. My parts were the map and location picker, the condition and filter options, the scoring and ranking, the pop-ups and missing data warnings, and the synthetic data used before the real data were ready. With more time, I would let users enter an address or ZIP code, add an option for users to choose how much mortality counts, use real driving times from a routing service like OSRM, show the CMS confidence intervals, and expand the app past Maryland. 
 
+**Sankalp Kumar** was the team leader. In addition to coordinating other team members and finalizing all deliverables, I worked on deploying the app via Posit Connect Cloud. I also made a preliminary extraction of the data using an API, just to get things started. With more time, I would have incorporated real travel times and data beyond Maryland. Potentially, I would try to incoporate specialist availability (cardiologists, pulmonologists, etc.).
+
 AI use acknowledgment: Generative AI tools (Claude, Codex and ChatGPT) were used throughout the project.
