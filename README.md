@@ -1,3 +1,7 @@
+Project Title: Hospital Comparison Dashboard
+
+Team members: Sankalp Kumar, Mason Cleveland, Shiyi Zhang, Wanting Shan, Yutong (Benny) Li
+
 To run the app as an outside user, go to this link: https://01a26ddc-f976-dffd-8502-697bffe14bcf.share.connect.posit.cloud
 
 Terminal command to pull data from main branch:\
