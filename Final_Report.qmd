@@ -128,6 +128,8 @@ Regarding data collection, we should have examined the scoring methods more care
 
 **Yutong (Benny) Li** worked with Mason Cleveland on the Shiny dashboard (`app.R` on the `shiny-app` branch). In charge of the distance calculation section and verify the app performance using synthetic data. Updated the scoring so that lower values on the original CMS measures contribute to higher overall scores. Also switched the dashboard from reading a synthetic CSV to querying the team’s SQLite database. One challenge was comparing hospitals with missing measures. With more time, I would compute a more accurate estimate driving time, and test different weight assigned to the scoring measures.
 
+** Wanting Shan** worked on designing and building the SQLite database from Shiyi's data template, and wrote a command-line R script that automates CMS data updates. With more time, I would add more clinical measures from different datasets, expand coverage beyond Maryland, and adapt the database for easier filtering and comparing across states.  
+
 #### AI use acknowledgment:
 
 - Generative AI tools (Claude, Codex and ChatGPT) were used throughout the project.
